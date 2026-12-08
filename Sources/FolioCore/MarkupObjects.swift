@@ -51,13 +51,17 @@ public enum MarkupObjects {
         if value == selected.value { return data }
         let before = try source.inventory()
         let oldAppearance = object.kind == .note ? nil : try appearance(of: annotation)
-        if object.kind == .textField { annotation.widgetStringValue = value }
-        else { annotation.contents = value }
-        guard let serialized = source.document.dataRepresentation() else { throw MarkupError.verification }
-
-        // PDFKit can omit /Length from an embedded font stream when it regenerates a widget
-        // appearance. Use the bundled writer, then inspect the exact bytes to be exported.
-        let candidate = try PDFObjects.normalizedCopy(serialized)
+        let candidate: Data
+        if object.kind == .textField {
+            // PDFKit on macOS 26 can serialize the field and its page widget as separate
+            // objects. Fill the original widget so both references retain their identity.
+            candidate = try PDFObjects.fillingTextField(in: data, page: object.pageIndex,
+                                                        annotation: object.annotationIndex, value: value)
+        } else {
+            annotation.contents = value
+            guard let serialized = source.document.dataRepresentation() else { throw MarkupError.verification }
+            candidate = try PDFObjects.normalizedCopy(serialized)
+        }
         let result = try MarkupDocument(candidate)
         guard result.allowed, result.fields.profiles == source.fields.profiles,
               result.geometry == source.geometry else { throw MarkupError.verification }

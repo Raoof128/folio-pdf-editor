@@ -74,6 +74,21 @@ public enum PDFObjects {
         }
     }
 
+    /// The markup layer checks the field's revision, permissions, layout and final appearance.
+    package static func fillingTextField(in data: Data, page: Int, annotation: Int, value: String) throws -> Data {
+        try lock.withLock {
+            try withPage(data, index: page, allowAcroForm: true) { original in
+                guard let index = Int32(exactly: annotation), index >= 0 else { throw verificationError }
+                let text = Array(value.utf16) + [0]
+                guard folio_pdf_set_text_field(original.table, original.document, original.page,
+                                              Int32(page), index, text) != 0 else {
+                    throw ObjectEditError("The PDF engine could not update this text field.")
+                }
+                return try original.saved()
+            }
+        }
+    }
+
     public static func apply(_ change: PDFObjectEdit, to element: PDFElement, in data: Data) throws -> Data {
         try lock.withLock {
             guard !data.isEmpty, data.count <= dataLimit,

@@ -5,6 +5,7 @@
 #include "PDFium/fpdf_text.h"
 #include "PDFium/fpdf_save.h"
 #include "PDFium/fpdf_formfill.h"
+#include "PDFium/fpdf_annot.h"
 #include "PDFium/fpdf_signature.h"
 #include "PDFium/fpdf_javascript.h"
 #include "PDFium/fpdf_attachment.h"
@@ -26,7 +27,10 @@
  F(FPDFPageObj_SetFillColor) F(FPDFPath_GetDrawMode) F(FPDFPageObj_NewImageObj) F(FPDFPageObj_Destroy) \
  F(FPDFPage_RemoveObject) F(FPDFPage_InsertObjectAtIndex) F(FPDFBitmap_CreateEx) F(FPDFBitmap_Destroy) \
  F(FPDFImageObj_SetBitmap) F(FPDFImageObj_GetImageMetadata) F(FPDFImageObj_GetImagePixelSize) \
- F(FPDFBitmap_GetBuffer) F(FPDFBitmap_GetStride) F(FPDFBitmap_GetFormat) F(FPDFImageObj_GetBitmap)
+ F(FPDFBitmap_GetBuffer) F(FPDFBitmap_GetStride) F(FPDFBitmap_GetFormat) F(FPDFImageObj_GetBitmap) \
+ F(FPDFDOC_InitFormFillEnvironment) F(FPDFDOC_ExitFormFillEnvironment) F(FORM_OnAfterLoadPage) \
+ F(FORM_OnBeforeClosePage) F(FPDFPage_GetAnnot) F(FPDFPage_CloseAnnot) F(FPDFAnnot_GetFormFieldType) \
+ F(FORM_SetFocusedAnnot) F(FORM_SelectAllText) F(FORM_ReplaceSelection) F(FORM_ForceToKillFocus)
 typedef struct {
 #define FOLIO_FIELD(name) __typeof__(&name) _Nonnull name;
     FOLIO_PDF_API(FOLIO_FIELD)
@@ -37,4 +41,7 @@ typedef struct {
 const FolioPDFiumAPI * _Nullable folio_pdf_api(const char * _Nonnull path);
 int folio_pdf_save(const FolioPDFiumAPI * _Nonnull api, FPDF_DOCUMENT _Nonnull document,
                    size_t limit, unsigned char * _Nullable * _Nonnull output, size_t * _Nonnull length);
+int folio_pdf_set_text_field(const FolioPDFiumAPI * _Nonnull api, FPDF_DOCUMENT _Nonnull document,
+                             FPDF_PAGE _Nonnull page, int page_index, int annotation_index,
+                             FPDF_WIDESTRING _Nonnull value);
 #endif

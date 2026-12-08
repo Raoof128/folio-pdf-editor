@@ -56,3 +56,54 @@ int folio_pdf_save(const FolioPDFiumAPI *api, FPDF_DOCUMENT doc, size_t limit,
     *length = w.size;
     return 1;
 }
+
+struct form_edit {
+    FPDF_FORMFILLINFO callbacks;
+    FPDF_DOCUMENT document;
+    FPDF_PAGE page;
+    int page_index;
+};
+
+static FPDF_PAGE edit_page(FPDF_FORMFILLINFO *callbacks, FPDF_DOCUMENT document, int index) {
+    const struct form_edit *edit = (const struct form_edit *)callbacks;
+    return document == edit->document && index == edit->page_index ? edit->page : NULL;
+}
+
+// A synchronous field edit has no viewer, cursor or timer loop. The version-one
+// host interface requires these callbacks even for an offscreen commit.
+static void invalidate(FPDF_FORMFILLINFO *info, FPDF_PAGE page, double left, double top,
+                       double right, double bottom) {}
+static void set_cursor(FPDF_FORMFILLINFO *info, int cursor) {}
+static int set_timer(FPDF_FORMFILLINFO *info, int milliseconds, TimerCallback callback) { return 0; }
+static void kill_timer(FPDF_FORMFILLINFO *info, int timer) {}
+static int view_rotation(FPDF_FORMFILLINFO *info, FPDF_PAGE page) { return 0; }
+static FPDF_SYSTEMTIME local_time(FPDF_FORMFILLINFO *info) { return (FPDF_SYSTEMTIME){0}; }
+static void ignore_named_action(FPDF_FORMFILLINFO *info, FPDF_BYTESTRING action) {}
+
+int folio_pdf_set_text_field(const FolioPDFiumAPI *api, FPDF_DOCUMENT document, FPDF_PAGE page,
+                             int page_index, int annotation_index, FPDF_WIDESTRING value) {
+    struct form_edit edit = {
+        .callbacks = {.version = 1, .FFI_Invalidate = invalidate, .FFI_SetCursor = set_cursor,
+                      .FFI_SetTimer = set_timer, .FFI_KillTimer = kill_timer, .FFI_GetLocalTime = local_time,
+                      .FFI_GetPage = edit_page, .FFI_GetRotation = view_rotation,
+                      .FFI_ExecuteNamedAction = ignore_named_action},
+        .document = document, .page = page, .page_index = page_index
+    };
+    FPDF_FORMHANDLE form = api->FPDFDOC_InitFormFillEnvironment(document, &edit.callbacks);
+    if (!form) return 0;
+    api->FORM_OnAfterLoadPage(page, form);
+    FPDF_ANNOTATION field = api->FPDFPage_GetAnnot(page, annotation_index);
+    int committed = 0;
+    if (field) {
+        if (api->FPDFAnnot_GetFormFieldType(form, field) == FPDF_FORMFIELD_TEXTFIELD &&
+            api->FORM_SetFocusedAnnot(form, field) && api->FORM_SelectAllText(form, page)) {
+            api->FORM_ReplaceSelection(form, page, value);
+            // Blurring commits the field value and regenerates its normal appearance.
+            committed = api->FORM_ForceToKillFocus(form);
+        }
+        api->FPDFPage_CloseAnnot(field);
+    }
+    api->FORM_OnBeforeClosePage(page, form);
+    api->FPDFDOC_ExitFormFillEnvironment(form);
+    return committed;
+}

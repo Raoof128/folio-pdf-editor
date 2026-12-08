@@ -29,6 +29,78 @@ final class MarkupTests: XCTestCase {
         XCTAssertThrowsError(try MarkupObjects.apply("Wrong revision", to: field, in: corrected))
     }
 
+    @MainActor
+    func testEditedFieldPreservesDefaultFlagsAndLengthWhenReopened() async throws {
+        let source = twoPageForm()
+        let selected = try XCTUnwrap(MarkupObjects.inspect(source, pageIndex: 0).first)
+        XCTAssertEqual(selected.value, "abc")
+        let saved = try MarkupObjects.apply("Revised", to: selected, in: source)
+        let document = try XCTUnwrap(PDFDocument(data: saved))
+        let catalog = try XCTUnwrap(document.documentRef?.catalog)
+        var form: CGPDFDictionaryRef?
+        var fields: CGPDFArrayRef?
+        var widget: CGPDFDictionaryRef?
+        XCTAssertTrue(CGPDFDictionaryGetDictionary(catalog, "AcroForm", &form))
+        XCTAssertTrue(CGPDFDictionaryGetArray(try XCTUnwrap(form), "Fields", &fields))
+        XCTAssertTrue(CGPDFArrayGetDictionary(try XCTUnwrap(fields), 0, &widget))
+        let dictionary = try XCTUnwrap(widget)
+        let page = try XCTUnwrap(document.documentRef?.page(at: 1)?.dictionary)
+        var annotations: CGPDFArrayRef?
+        var pageWidget: CGPDFDictionaryRef?
+        XCTAssertTrue(CGPDFDictionaryGetArray(page, "Annots", &annotations))
+        XCTAssertTrue(CGPDFArrayGetDictionary(try XCTUnwrap(annotations), 0, &pageWidget))
+        XCTAssertEqual(dictionary, pageWidget, "The field and page must refer to one widget.")
+        for (key, expected) in [("V", "Revised"), ("DV", "Template")] {
+            var value: CGPDFStringRef?
+            XCTAssertTrue(CGPDFDictionaryGetString(dictionary, key, &value), key)
+            XCTAssertEqual(CGPDFStringCopyTextString(try XCTUnwrap(value)) as String?, expected, key)
+        }
+        for (key, expected) in [("Ff", 6), ("MaxLen", 12)] {
+            var value: CGPDFInteger = 0
+            XCTAssertTrue(CGPDFDictionaryGetInteger(dictionary, key, &value), key)
+            XCTAssertEqual(value, expected, key)
+        }
+
+        let view = PDFView(frame: CGRect(x: 0, y: 0, width: 200, height: 300))
+        view.document = document
+        let reset = PDFActionResetForm()
+        reset.fields = ["code"]
+        view.perform(reset)
+        XCTAssertEqual(document.page(at: 0)?.annotations.first?.widgetStringValue, "Template")
+    }
+
+    func testClearAndRefillSecondWidgetOnSecondPage() throws {
+        var bytes = twoPageForm()
+        for newValue in ["", "Replacement"] {
+            let fields = try MarkupObjects.inspect(bytes, pageIndex: 1)
+            let selected = try XCTUnwrap(fields.first { $0.label == "target" })
+            XCTAssertEqual(selected.annotationIndex, 1)
+            bytes = try MarkupObjects.apply(newValue, to: selected, in: bytes)
+            let firstPage = try MarkupObjects.inspect(bytes, pageIndex: 0)
+            let secondPage = try MarkupObjects.inspect(bytes, pageIndex: 1)
+            XCTAssertEqual(firstPage.map(\.value), ["abc"])
+            XCTAssertEqual(secondPage.map(\.label), ["sibling", "target"])
+            XCTAssertEqual(secondPage.map(\.value), ["Keep", newValue])
+        }
+    }
+
+    private func twoPageForm() -> Data {
+        func widget(_ name: String, value: String, page: Int, bottom: Int) -> String {
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (\(name)) /V (\(value)) /DV (Template) /F 4 /Ff 6 /MaxLen 12 /DA (/Helv 10 Tf 0 g) /Rect [20 \(bottom) 180 \(bottom + 24)] /P \(page) 0 R >>"
+        }
+        return makePDF([
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm 8 0 R >>",
+            "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] /MediaBox [0 0 200 300] /Resources << >> >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R 7 0 R] >>",
+            widget("code", value: "abc", page: 3, bottom: 40),
+            widget("sibling", value: "Keep", page: 4, bottom: 180),
+            widget("target", value: "Original", page: 4, bottom: 40),
+            "<< /Fields [5 0 R 6 0 R 7 0 R] /DR << /Font << /Helv 9 0 R >> >> /DA (/Helv 10 Tf 0 g) >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+        ])
+    }
+
     func testFreeTextReopensWithNewAppearance() throws {
         let source = makePDF([
             "<< /Type /Catalog /Pages 2 0 R >>",
