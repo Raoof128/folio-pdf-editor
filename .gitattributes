@@ -1,0 +1,6 @@
+# Preserve byte offsets, embedded resources and archive checksums on every checkout.
+*.pdf binary
+*.dylib binary
+*.icns binary
+*.png binary
+*.sh text eol=lf

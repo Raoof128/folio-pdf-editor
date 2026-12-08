@@ -1,0 +1,4 @@
+module CFolioPDF {
+    header "CFolioPDF.h"
+    export *
+}

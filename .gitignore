@@ -1,0 +1,25 @@
+# Swift and local app bundles
+/.build/
+/.swiftpm/
+/dist/
+*.xcuserstate
+xcuserdata/
+
+# Fixture generation and local test runs
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.tmp.pdf
+/tmp/
+
+# Local tooling, signing material and input archives
+/.codex/
+/.impeccable/
+/mac_pdf_editor_complete_deliverables_*.zip
+.DS_Store
+*.p12
+*.p8
+*.provisionprofile
+*.mobileprovision
